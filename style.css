@@ -79,4 +79,26 @@ input[data-build]{width:18px;height:18px;accent-color:#087b68;cursor:pointer}
 .payGrid small{color:#506967}
 @media(max-width:720px){.payGrid{grid-template-columns:1fr 1fr}.payGrid b{font-size:17px}}
 @media screen and (max-width:520px){.debtNav .tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}.debtNav button{padding:8px 4px}}
+.ingest .drop{border:1px dashed #6da99c;background:#f2faf7;padding:14px;line-height:2;margin-bottom:12px;cursor:default}
+.ingest select{width:auto;max-width:100%;padding:6px 10px}
+.ingest textarea{width:100%;min-height:62px;height:76px;padding:10px;font-size:14px}
+.ingest input[type=checkbox]{width:auto;vertical-align:middle}
+.ingest .row,.ingest .between,.ingest .source,.ingest .ifoot{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.ingest #format,.ingest small{display:block;color:#586e73;font-size:12px;overflow-wrap:anywhere;margin:7px 0}
+.ingest .source{border-bottom:1px solid #e1eae7;padding:7px 0;font-size:13px;overflow-wrap:anywhere}
+.ingest details[open]{width:100%}
+.ingest img{width:100%;height:auto}
+.ingest summary{color:#086758;cursor:pointer}
+.ingest .irow{margin-bottom:10px;border:1px solid #dce8e6;border-left:4px solid #289375;padding:10px 14px;border-radius:10px}
+.ingest .conflict{border-left-color:#bb3730;background:#fff8f7}
+.ingest .pending{border-left-color:#c78112;background:#fffbef}
+.ingest .icells{display:grid;grid-template-columns:repeat(auto-fit,minmax(94px,1fr));gap:7px}
+.ingest .icells label{min-width:0;color:#495b60;font-size:12px}
+.ingest .icells input{display:block;width:100%;min-width:0;padding:7px 6px;margin-top:4px}
+.ingest .wrong input{border-color:#bd3b32;background:#fff0ed}
+.ingest .suspect input{border-color:#bd810e}
+.ingest .ifoot{position:sticky;bottom:-1px;justify-content:flex-end;padding:12px 0;border-top:1px solid #e1eae7;background:white}
+.ingest #review{margin-top:15px}
+.ingest #batchFiles,.ingest #camera{display:none}
+
 

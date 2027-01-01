@@ -46,6 +46,7 @@ const vm=require('node:vm'),fs=require('node:fs')
 function ui(db=new Map()){
  const nodes={}
  const ctx=vm.createContext({console,scrollTo(){},setTimeout(){},clearTimeout(){},localStorage:{getItem:k=>db.get(k)||null,setItem:(k,v)=>db.set(k,v)},document:{addEventListener(){},querySelector:k=>nodes[k]??={style:{},classList:{add(){},remove(){}},close(){this.open=false},showModal(){this.open=true},querySelectorAll(){return []}}}})
+ ctx.location={protocol:'file:'}
  const run=script=>vm.runInContext(script,ctx)
  for(const name of ['engine.js','app.js'])run(fs.readFileSync(__dirname+'/'+name,'utf8'))
  return {ctx,nodes,db,run,view:()=>nodes['#view'].innerHTML}
@@ -221,12 +222,12 @@ test('窗口开关、结转、应付年息处理与报表使用相同本金',()=
 test('期初贷款截图文本核对不重复入账，放款增加现金但不增加利润',()=>{
  const s=treasury(500),db=new Map([['hengce_v1',JSON.stringify(s)]])
  const {run,nodes}=ui(db)
- run("go('debt');importMode='期初贷款';$('dialog textarea').value='短贷 100 5 5';previewOrders()")
- assert.match(nodes['#parsed'].innerHTML,/确认登记 1 笔/)
- run('act.at(-1)()')
+ run("go('debt');importer();batch.text='短贷 100 5 5';addText();previewBatch(batch)")
+ assert.match(nodes['dialog'].innerHTML,/确认导入 1 项/)
+ run('act.at(-2)()')
  assert.equal(run('s.cash'),500);assert.equal(run('s.equity'),400)
- run("importMode='期初贷款';previewOrders()")
- assert.match(nodes['#parsed'].innerHTML,/疑似重复/)
+ run("importer();batch.text='短贷 100 5 5';addText()")
+ assert.match(nodes['#review'].innerHTML,/相同记录/)
  run("modal=(t,body,action,fn)=>fn({term:'长贷 · 3 年',v:100});confirmBox=(t,b,fn)=>fn();loan()")
  assert.equal(run('s.loans[1].due'),13);assert.equal(run('s.cash'),600);assert.equal(run('report(s).profit'),0)
  assert.equal(run('net(s)'),400)
@@ -405,3 +406,96 @@ test('长贷和税款在短贷之前，禁止未完成年初扣款就放款',()=
  assert.equal(run('credit(s).longOpen'),true);assert.equal(run('credit(s).earlyGap'),59)
  assert.equal(run('dues(s).length'),1)
 })
+
+// Import tests use synthetic rows only.
+function intake(t=1){
+ const x=initial();x.name='验收';x.t=t;x.cash=x.equity=500
+ const h=ui(new Map([['hengce_v1',JSON.stringify(x)]]))
+ return {...h,read:(text,mode='自动')=>{h.ctx.text=text;h.ctx.mode=mode;return h.run('assessImport(s,parseImport(text,mode))')}}
+}
+test('智能导入 · 混合批次先预览后入账，可跨操作恢复',()=>{
+ const {run,read,db}=intake()
+ const text='现金 350\nR1 8\n在途 R3 2 +2\n应收 A1 50 Y1Q3\n短贷 100 3 5\nS101_01 本地 P2 2 180 Q4 1 无'
+ const r=read(text);assert.equal(r.issue,'');assert.equal(r.changes,6);assert.equal(run('s.cash'),500)
+ run('importer();batch.text=text;addText();previewBatch(batch);act.at(-2)()')
+ assert.equal(run('s.cash'),350);assert.equal(run('s.ar[0].due'),3);assert.equal(run('s.lots[0].value'),20)
+ assert.equal(run('s.pool.length'),1);assert.equal(read(text).changes,0)
+ run("commit('修改',x=>x.cash=320);confirmBox=(t,b,fn)=>fn();restoreBatch()")
+ assert.equal(run('s.cash'),500);assert.equal(run('s.pool.length+s.ar.length+s.lots.length+s.loans.length'),0)
+ assert.equal(db.has('hengce_v1_practice'),false)
+})
+test('智能导入 · 跨年日期、乱序列头、已接订单和历史单',()=>{
+ const {read}=intake(4)
+ const r=read('已接订单\n市场 订单号 产品 总价 数量 交期 账期 ISO 状态\n本地 S123_02 P1 88 1 第2年第1季度 0 无 已接\n本地 S123_03 P1 88 1 Y1Q1 0 无 已交货')
+ assert.equal(r.blocked,false);assert.equal(r.next.orders.length,1);assert.equal(r.next.orders[0].due,5)
+ assert.equal(read('S123_01 本地 P1 1 88 Q2 0 无').blocked,true)
+ assert.equal(read('S123 01 本地 P1 1 88 进行中 2 1 0 无').next.pool[0].id,'S123_01')
+})
+test('智能导入 · 纠错、重复、金额冲突和财务平衡阻断',()=>{
+ const {read}=intake()
+ const r=read('Rl 3\nS101_02 本地 PZ 2 88 3 1 无')
+ assert.equal(r.checks[0].suggest[0],'R1');assert.equal(r.checks[1].suggest[2],'P2');assert.ok(r.blocked)
+ assert.equal(read('现金 60\n现金 60').changes,1)
+ for(const t of ['现金 60\n现金 61','资产合计 80\n负债合计 10\n所有者权益 60','P2 P1\nP1 P2','短贷 0 2 1','现金 <img>','在途 R9 1 2','应收 A1 1 2\n应收 A1 2 2'])assert.ok(read(t).blocked,t)
+})
+test('智能导入 · 流水后余额与应收只比对，现金不重复入账',()=>{
+ const {read,run}=intake()
+ run("record(s,'管理费',-10)")
+ const r=read('现金 80\nR1 6\n短贷 100 2 5\n应收 A1 100 4\n在途 R3 2 3\n广告 本地 P1 15')
+ assert.equal(r.changes,0);assert.equal(r.next.cash,490);assert.match(r.checks[0].msg,/-410/);assert.equal(r.next.loans.length,0)
+})
+test('智能导入 · 先识别在制、后补产线和原料价格',()=>{
+ const {read}=intake()
+ const r=read('在制 L01 P2 2\nL01 自动线 P2 1 1 100 1 20 20 10 30 8\n原料规则 R2 12 1\n在途 R2 3 +1')
+ assert.equal(r.issue,'');assert.equal(r.next.lines[0].job.value,32);assert.equal(r.next.lots[0].value,36)
+})
+test('智能导入 · 多窗口冲突、未完成识别必须阻止写入',()=>{
+ const {run,db}=intake()
+ run("importer();batch.text='现金 70';addText();batch.sources[0].status='识别中'")
+ assert.throws(()=>run('previewBatch(batch)'),/等待/)
+ db.set('hengce_v1','{}');assert.throws(()=>run('saveBatch(batch)'),/变化/)
+})
+test('智能导入 · 抢单池升级到正式订单不重复，已交货不回流',()=>{
+ const {run,read}=intake()
+ const t='S101_02 本地 P1 1 80 Y1Q2 1 无'
+ read(t);run('s=assessImport(s,parseImport(text)).next')
+ const r=read('已接订单 '+t);assert.equal(r.next.pool.length,0);assert.equal(r.next.orders.length,1)
+ run("s.pool=[];record(s,'交货 S101_02',0)")
+ assert.equal(read(t).changes,0)
+})
+test('智能导入 · 图片队列串行，失败隔离、已移除项不回写',async()=>{
+ const {run,ctx}=intake()
+ let calls=0,max=0,n=0
+ ctx.location.protocol='http:'
+ ctx.createImageBitmap=async()=>({height:30,width:100,close(){}})
+ ctx.document.createElement=()=>({getContext:()=>({drawImage(){},fillRect(){}}),toDataURL:()=>'',toBlob:cb=>cb({size:100})})
+ ctx.fetch=async()=>{
+  max=Math.max(max,++calls);await new Promise(ok=>setImmediate(ok));calls--;n++
+  if(n===2)throw Error('OCR 测试失败')
+  return {ok:true,text:async()=>n===1?'S321 01 本地 P2 2 180 4 0 无':'现金 100'}
+ }
+ run("importer();const image={name:'订单.png',type:'image/png',size:100};queueImages([image,image]);queueImages([image,image]);batch.sources.pop()")
+ await run('recognition')
+ assert.equal(max,1);assert.equal(n,3)
+ assert.equal(run('allRows()[0].cells[0]'),'S321_01')
+ assert.match(run('batch.sources[1].error'),/失败/)
+ assert.throws(()=>run('previewBatch(batch)'),/移除/)
+ run('batch.sources.splice(1,1);previewBatch(batch);saveBatch(batch)')
+ assert.equal(run('s.pool.length'),1);assert.equal(run('s.cash'),100)
+})
+test('智能导入 · 多列财务快照和带年度的订单表',()=>{
+ const {read}=intake(4)
+ let r=read('资产总计 1,200 负债合计 700\n现金 500 所有者权益 500')
+ assert.equal(r.blocked,false);assert.equal(r.checks.length,4)
+ r=read('编号 市场 产品 数量 总价 年度 交期 账期 ISO\nABC 本地 P2 2 120 2 1 0 无')
+ assert.equal(r.next.pool[0].due,5)
+})
+test('智能导入 · 纠正错字后方可保存，操作不改变原文',()=>{
+ const {run}=intake()
+ run("importer();batch.text='Rl 4';addText()")
+ assert.throws(()=>run('previewBatch(batch)'),/异常/)
+ run("$('#review').oninput({target:{dataset:{idx:'0',col:'0'},value:'R1'}});previewBatch(batch)")
+ assert.equal(run('allRows()[0].raw'),'Rl 4')
+ run('saveBatch(batch)');assert.equal(run('s.stock.R1'),4)
+})
+
