@@ -1,0 +1,82 @@
+*{box-sizing:border-box}body{margin:0;color:#1c3033;background:#f5f7f8;font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;--g:#087b68;--edge:#e2e8e9;--mut:#718085;--side:212px;font-variant-numeric:tabular-nums}svg{vertical-align:middle;flex:none}button,input,select,textarea{font:inherit;color:inherit}button{display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;background:white;border:1px solid #dce4e5;border-radius:8px;padding:8px 14px;font-weight:500;white-space:nowrap;transition:.15s}button:hover{background:#f1f8f6;border-color:#b3d8cf;color:var(--g)}button:disabled{opacity:.5;cursor:default}button.primary{background:var(--g);color:white;border-color:var(--g)}.primary:hover{background:#006552}.link,.slim{background:none;border:none;padding:5px;color:var(--g)}.slim{color:#607377}.red{color:#bb4132!important}.green{color:var(--g)}.amber{color:#bf731d}aside{position:fixed;inset:0 auto 0 0;width:var(--side);display:flex;flex-direction:column;background:#112f31;color:#d4e5e2;z-index:4;padding:0 14px;overflow:auto}aside::-webkit-scrollbar{width:0}.brand{display:flex;align-items:center;gap:11px;padding:24px 10px 25px;font-weight:700;color:white;font-size:20px;letter-spacing:.5px}.brand em{font:600 15px Arial;color:#91c9bf;letter-spacing:1px}.nav{display:flex;flex-direction:column;gap:3px;flex:1}.nav button,aside>button{background:none;border:0;color:#bfd0ce;justify-content:flex-start;gap:13px;min-height:41px;padding:9px 15px;border-radius:8px;width:100%;letter-spacing:.3px}.nav button:hover,aside>button:hover{background:#214143;color:white}.nav button.on{background:#1c584f;color:#a3f5da;font-weight:600}.nav small{color:#819e9b;letter-spacing:1px;padding:17px 15px 6px;font-size:11px}.team{display:flex;gap:10px;align-items:center;border-top:1px solid #ffffff20;margin:17px 2px 0;padding:18px 4px}.team small{color:#94aeab}.avatar,.glyph{display:grid;place-items:center;border-radius:10px;background:#e2f5ee;color:var(--g);width:36px;height:36px}.avatar{border-radius:50%;color:#103832;background:#91d8c3;font-weight:bold}main{margin-left:var(--side)}header,.row,.between,.tools,.crumb{display:flex;align-items:center;gap:10px}header,.between{justify-content:space-between}header{height:64px;background:white;padding:0 3%;border-bottom:1px solid var(--edge)}.crumb{color:#899598;font-size:13px}.crumb b{color:#324645;font-weight:500}.saved{color:#637974;font-size:12px;display:flex;align-items:center;gap:7px;margin-right:12px}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#12a47c}.divider{height:18px;border-left:1px solid var(--edge);margin:0 5px}#view{max-width:1600px;margin:auto;padding:25px 3% 60px}h1,h2,h3,p{margin:0}h1{font-size:25px;letter-spacing:.6px}h2{font-size:17px}h3{font-size:15px}small,.muted,.help{color:var(--mut);font-size:12px}.sub{font-size:13px;color:var(--mut);margin:5px 0 0}.tools{flex-wrap:wrap}.heading{margin-bottom:22px}.pill{background:#e5f5f0;color:var(--g);font-size:12px;padding:3px 9px;border-radius:6px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.warn{color:#ac6419;background:#fff3df}.gray{background:#f0f3f5;color:#6c7c83}.blue{color:#386aca;background:#ebf2ff}.violet{color:#7755be;background:#f2edff}.cards,.pair,.form{display:grid;gap:17px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:19px}.box,.metric{background:white;border-radius:13px;border:1px solid var(--edge);box-shadow:0 2px 4px #193b3203;min-width:0}.metric{padding:18px 20px}.metric .between{color:#546769;font-size:13px}.number{font-size:30px;line-height:1.3;font-weight:650;letter-spacing:-.6px;margin:4px 0 7px}.number small{font-size:13px;margin-left:6px;font-weight:400}.metric .muted{min-height:19px}.pair{grid-template-columns:1.35fr 1fr}.box{margin-bottom:18px;overflow:hidden}.pair>.box{margin:0}.boxhead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:18px 20px 14px}.boxhead button{font-size:13px}.pad{padding:4px 20px 19px}.bar{height:5px;border-radius:4px;background:#edf2f1;overflow:hidden}.bar i{display:block;background:#14a486;height:100%;border-radius:4px}.task{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid #eff2f2;min-height:59px}.task:last-child{border:0}.task .what{flex:1;min-width:0}.task .what b{display:block;font-size:14px;font-weight:550}.task.done .what b{text-decoration:line-through;color:#93a3a4}.task .what small{display:block;margin-top:2px}.task .link{font-size:13px}.check{width:18px;height:18px;padding:0;border-radius:5px;border-color:#b9c9c8}.done .check{background:var(--g);color:white;border:none}.chart{width:100%;display:block;margin:8px auto 12px;max-height:223px}.note{padding:12px 14px;background:#f2f8f6;color:#486e65;line-height:1.7;font-size:13px;border-radius:8px;margin:0 0 15px}.note.warn{background:#fff6e8;color:#975b1b}.foot{background:#f6f9f9;border-radius:9px;display:flex;justify-content:space-around;gap:10px;padding:13px}.foot b{font-size:17px;display:block;margin-top:4px}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left;font-size:13px}td,th{padding:13px 19px;border-bottom:1px solid #edf1f1}th{background:#f8fafa;color:#687a7d;font-weight:500;font-size:12px}td button{padding:4px 9px;font-size:12px}tbody tr:last-child td{border:0}tbody tr:hover{background:#fbfdfd}td:first-child{font-weight:550}.empty{text-align:center;color:#82918f;padding:28px}.form{grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0 16px;gap:13px 16px}.form label{display:flex;flex-direction:column;gap:5px;color:#485c61;font-size:13px}.wide{grid-column:1/-1}input,select,textarea{border:1px solid #d6e0e1;background:white;border-radius:7px;padding:9px 10px;width:100%;min-width:0;outline:none}input:focus,textarea:focus,select:focus{border-color:var(--g);box-shadow:0 0 0 3px #0b826515}textarea{min-height:118px;resize:vertical}.tools select,.tools input,td input,td select{width:auto;padding:6px 10px}td input{max-width:100px}dialog{border:0;border-radius:16px;box-shadow:0 20px 100px #112a3040;padding:24px;color:inherit;max-width:94vw;width:580px;max-height:90vh}dialog::backdrop{background:#0c222b66;backdrop-filter:blur(2px)}dialog .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}dialog h2{font-size:19px}dialog .between{margin-bottom:14px}#notice{display:none;position:fixed;z-index:20;bottom:26px;left:50%;transform:translateX(-50%);padding:12px 22px;background:#193739;color:white;border-radius:9px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}.tabs .on{background:#e0f3ee;color:#006d5c;border-color:#adddce}.drop{border:1px dashed #8fbdb2;text-align:center;background:#f6fbfa;padding:15px;border-radius:9px;cursor:pointer}.drop img{max-width:100%;max-height:240px}.error{color:#b53d31}.phone{display:none}a{color:var(--g)}@media(max-width:1120px){body{--side:174px}.metric{padding:14px}.cards,.pair{gap:12px}.task{gap:8px}.boxhead{padding:14px}.pad{padding:6px 14px 15px}.brand{padding-left:5px}.number{font-size:26px}}@media(max-width:940px){.cards{grid-template-columns:1fr 1fr}.pair{grid-template-columns:1fr}.heading{align-items:flex-start;flex-wrap:wrap}.nav button{padding-left:9px}}@media(max-width:740px){body{--side:0px}aside{display:none;width:205px;box-shadow:8px 0 66px #1115}aside.show{display:flex}.phone{display:inline-flex}.crumb span,.saved,.heading .sub{display:none}.heading{gap:12px}.heading button{padding:7px 9px}.metric{padding:12px}.metric .muted{font-size:11px}.number{font-size:24px}.glyph{width:29px;height:29px}.task .pill{display:none}.form{gap:12px}.boxhead{flex-wrap:wrap}td,th{padding:11px 14px}dialog{padding:16px}.brand{padding:15px 4px}#view{padding-top:16px}}@media print{aside,header,button,.tabs{display:none}main{margin:0}.box{break-inside:avoid}}
+
+/* First-run work area and the reusable in-app guide */
+.launch{position:relative;isolation:isolate;display:flex;align-items:center;min-height:212px;border:1px solid #cce6dc;border-radius:16px;background:linear-gradient(112deg,#f6fffb 5%,#e6f8f0 62%,#d8f5e9);padding:31px 3.6%;overflow:hidden;margin-bottom:20px}
+.launch h1{font-size:clamp(23px,2.2vw,32px);color:#143d37;letter-spacing:.4px;line-height:1.25}
+.launchText p{color:#52716c;margin:10px 0 22px}
+.launch .tools{gap:10px}
+.launch .tools button{padding:10px 17px;font-weight:550}
+.welcomeArt{width:clamp(240px,34%,390px);position:absolute;right:3%;z-index:-1;pointer-events:none}
+.guideLink{color:var(--g);font-weight:500}.account{max-width:190px;overflow:hidden;text-overflow:ellipsis;display:block}.account svg{margin-right:6px}.exitDemo{font-size:13px;padding:7px 11px}
+.courseTop{display:flex;align-items:center;justify-content:space-between;padding:17px 25px;border-bottom:1px solid var(--edge)}
+.courseTop .glyph{width:33px;height:33px;border-radius:9px}
+#course:focus{outline:none}
+.learnLayout{display:grid;grid-template-columns:clamp(180px,24%,260px) 1fr}
+.steps{display:flex;flex-direction:column;gap:4px;background:#fcfdfd;border-right:1px solid var(--edge);padding:18px 14px}
+.steps button{color:#607274;justify-content:flex-start;gap:12px;padding:11px 15px;background:transparent;border:0}
+.steps button:hover{background:#eef5f4}.steps button.active{font-weight:650;background:#e2f4ed;color:#046752}
+.steps button span{font-weight:550;font-size:12px;letter-spacing:.6px;color:#90a2a2}
+.steps .active span{color:var(--g)}
+.lesson{min-width:0;padding:24px clamp(22px,3vw,44px);display:flex;flex-direction:column}
+.lessonKicker{display:flex;align-items:center;gap:7px;color:var(--g);font-weight:600;font-size:12px;letter-spacing:.4px}
+.lesson h2{margin:7px 0 0;font-size:21px}
+.lesson ol{padding:0;list-style:none;counter-reset:lesson;display:grid;gap:10px;color:#455c60;margin:14px 0 18px}
+.lesson li{position:relative;counter-increment:lesson;padding-left:32px;line-height:1.8}
+.lesson li::before{content:counter(lesson);position:absolute;left:0;top:2px;width:21px;height:21px;text-align:center;font-size:12px;font-weight:600;color:#516c69;background:#f0f4f4;border-radius:50%}
+.hint{margin-bottom:16px;background:#f4f8f8;color:#41625f;border-radius:8px;font-size:13px}
+.hint summary{display:flex;align-items:center;gap:8px;padding:12px 15px;cursor:pointer;font-weight:550;list-style:none}
+.hint summary::-webkit-details-marker{display:none}.hint summary:after{content:"＋";font-size:16px;margin-left:auto}.hint[open] summary:after{content:"－"}
+.hint p{margin:0 15px 12px 39px;line-height:1.8}.askLocal form{display:flex;gap:8px}.askLocal p{padding:8px;font-size:13px;white-space:pre-line;overflow-wrap:anywhere}
+.learningActions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:4px;flex-wrap:wrap}.learningActions .primary{padding-inline:19px}
+dialog.courseDialog{padding:0}.courseDialog #course{border:none;box-shadow:none;margin:0}
+.guideClosed{display:flex;align-items:center;gap:14px;padding:22px}
+.guideClosed button{margin-left:auto}.localInfo{display:flex;align-items:center;gap:7px;font-size:12px;color:#6a807e;margin:18px 2px}
+button:focus-visible,summary:focus-visible{outline:2px solid #13a587;outline-offset:2px}
+@media(max-width:1030px){
+ .welcomeArt{right:1%;width:31%}.launch{min-height:180px}.launch .tools button{padding:8px 12px}
+ .courseTop{padding:15px 19px}.steps{padding:15px 10px}.steps button{padding:10px 12px}
+ .saved{display:none}
+}
+@media(max-width:860px){
+ .welcomeArt{width:155px;right:0;top:2px}.launch{min-height:auto;padding:24px}
+ .launchText p{max-width:320px}.learnLayout{display:block}.steps{display:grid;grid-template-columns:repeat(3,1fr);padding:10px 16px;border:0;border-bottom:1px solid var(--edge)}.steps button{padding:9px;gap:7px;font-size:13px}.lesson{padding:18px 21px}
+ .lesson h2{font-size:19px}.lesson li{font-size:13px}
+}
+@media(max-width:560px){
+ .welcomeArt{width:106px;right:2px;top:5px}.launchText p{max-width:69%;font-size:13px;margin-bottom:17px}
+ .launch{padding:22px 15px;margin-bottom:14px}.launch h1{font-size:20px}.launch .tools{gap:6px}
+ .launch .tools button{font-size:12px;padding:8px;gap:4px}.launch .tools svg{display:none}
+ .courseTop{padding:12px 14px}.courseTop h2{font-size:16px}.steps{padding:9px;gap:3px}.steps button{font-size:12px;gap:4px;justify-content:center;padding:8px 4px}.steps button span{font-size:10px}
+ .lesson{padding:15px}.lesson h2{font-size:18px}.lesson li{padding-left:26px}.hint summary{padding:10px}
+ .account{max-width:78px}.account svg,.crumb>svg,.divider{display:none}.guideLink{font-size:12px;gap:3px}
+ header .row,.crumb{gap:4px}.learningActions .row{gap:6px}.learningActions button{font-size:12px;padding:7px 9px}
+ .learningActions .primary{padding-inline:10px}.localInfo{font-size:11px}.guideClosed{padding:15px;gap:7px}
+}
+@media(max-width:380px){.welcomeArt{display:none}.launchText p{max-width:none}.steps button span{display:none}.crumb b{font-size:12px}}
+
+/* Debt workspace */
+.creditBar{height:9px;margin:16px 0 10px}
+.creditBar+p,.creditBar~p{font-size:13px;color:#566b6e;margin:12px 0 0}
+.loanWindow{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-radius:12px;padding:16px 20px;background:#eaf4f1;border:1px solid #d5e7df;margin-bottom:19px}
+.loanWindow .muted{display:inline-block;margin-top:6px;color:#506965}
+.loanWindow button{font-size:13px}
+.debtForm .form{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0}
+.debtForm input,.debtForm select{min-width:0;width:100%}
+#fundOut .box td:last-child .link{margin-left:7px}
+#fundOut td,#scoreOut td{padding-left:12px;padding-right:12px}
+#fundOut td:nth-child(n+3):nth-child(-n+6),#scoreOut td:nth-child(n+2):not(:last-child){font-variant-numeric:tabular-nums}
+@media(max-width:900px){.debtForm .form{grid-template-columns:repeat(2,minmax(0,1fr))}.loanWindow{padding:14px}}
+@media(max-width:520px){.debtForm .form{grid-template-columns:1fr}.loanWindow .tools{gap:6px}.loanWindow button{padding:7px 10px}}
+
+
+.installInput{display:grid;gap:6px;font-size:13px;color:#485c61}
+.installInput input{width:100%;min-width:0}
+input[data-build]{width:18px;height:18px;accent-color:#087b68;cursor:pointer}
+#buildTotal{margin-top:14px}
+.payGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;background:#f2f7f6;border-radius:10px;padding:14px;margin-bottom:12px}
+.payGrid b{display:block;color:#193b3c;font-size:19px;font-weight:600}
+.payGrid div:last-child b{color:#086b59}
+.payGrid small{color:#506967}
+@media(max-width:720px){.payGrid{grid-template-columns:1fr 1fr}.payGrid b{font-size:17px}}
+@media screen and (max-width:520px){.debtNav .tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}.debtNav button{padding:8px 4px}}
+

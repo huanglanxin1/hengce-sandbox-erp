@@ -1,0 +1,5 @@
+const fs=require('node:fs'),path=require('node:path')
+const read=f=>fs.readFileSync(path.join(__dirname,f),'utf8')
+let doc=read('index.html').replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+read('style.css')+'</style>')
+for(let f of ['engine.js','app.js'])doc=doc.replace('<script src="'+f+'"></script>',()=>'<script>'+read(f)+'</script>')
+fs.writeFileSync(path.join(__dirname,'衡策ERP-离线版.html'),doc)

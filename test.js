@@ -1,0 +1,407 @@
+'use strict'
+const test=require('node:test'),assert=require('node:assert/strict')
+const {initial,cost,plan,assess,forecast,record,report,net,prepare}=require('./engine')
+const line=(id,p,cycle=1)=>({id,p,cycle,ready:1,value:0,turn:0,change:0,maint:0})
+const order=(p,n,due)=>({id:'S001',p,n,due,market:'本地',total:100,term:0})
+test('三条手工线跨季生产，旧在途到货仍支付 50',()=>{
+ let s=initial(false);s.t=3;s.lines=[1,2,3].map(i=>line('L'+i,'P2',2));s.orders=[order('P2',3,7)]
+ s.lots=[{p:'R3',n:1,due:5,value:10}];s.stock.R2=1
+ let a=plan(s);assert.equal(a.jobs.length,3);assert.deepEqual(a.buy.map(l=>l.buy).sort(),[3,3,4,4])
+ assert.equal(forecast(s,a)[2].steps.filter(l=>l.label.includes('到货')).reduce((n,l)=>n+l.value,0),-50)
+})
+test('P5 需要自制 P2，子件失败后回滚',()=>{
+ let s=initial(false);s.lines=[line('A','P5')];s.orders=[order('P5',1,2)];s.stock.R2=3;s.stock.R4=2;s.stock.R3=2
+ let a=plan(s);assert.equal(a.miss[0].short,1);assert.equal(a.jobs.length+a.used.length+a.buy.length,0)
+ s.orders[0].due=3;a=plan(s);assert.deepEqual(a.jobs.map(j=>j.start),[2,1]);assert.equal(cost(s,'P5'),60)
+})
+test('缺料逾期，不能移到当季订购',()=>{
+ let s=initial(false);s.lines=[line('a','P2')];s.orders=[order('P2',1,3)]
+ let a=plan(s);assert.equal(a.buy.length,0);assert.match(a.miss[0].reason,/R3/)
+})
+test('产能冲突不得判为可接',()=>{
+ let s=initial(false);s.stock.P2=1;s.orders=[order('P2',1,2)]
+ assert.ok(assess(s,{...s.orders[0],id:'second'}).why)
+})
+test('预测五件 P3 与正式订单抵扣、不重复采购',()=>{
+ let s=initial(false);s.t=3;s.lines=[line('A','P3')];s.orders=[order('P3',1,6)]
+ let o=prepare(s,[{p:'P3',n:5,t:5}]).out
+ assert.equal(o.reduce((z,x)=>z+x.value,0),120)
+ s.orders=[];o=prepare(s,[{p:'P3',n:5,t:5}]).out;assert.deepEqual(o.map(x=>x.buy),[4,3,3]);assert.equal(o.reduce((z,x)=>z+x.value,0),150)
+ s.lots=o;assert.deepEqual(prepare(s,[{p:'P3',n:3,t:5}]).out,[])
+})
+test('先开工后回款，保持正现金需补 11',()=>{
+ let s=initial(false);s.cash=70;s.lots=[{p:'R1',value:50,n:5,due:1}];s.ar=[{value:40,due:1}];s.rule.admin=0
+ let a=plan(s);a.jobs=[1,2,3].map(i=>({start:1,line:i,p:'P1'}))
+ let f=forecast(s,a)[0];assert.equal(f.min,-10);assert.equal(f.cash,30);assert.equal(s.rule.buffer-f.min,11)
+})
+test('赊销后回款与贴现不重复确认收入',()=>{
+ let s=initial(false);s.stock.P2=1;s.equity=net(s)
+ s.stock.P2--;s.ar.push({value:80,due:2});record(s,'交货',0,{direct:30,rev:80})
+ assert.equal(report(s).profit,50);s.ar.pop();record(s,'贴现',72,{finance:8})
+ assert.equal(report(s).revenue,80);assert.equal(net(s),s.equity+report(s).profit)
+})
+test('禁止递归配方',()=>{let s=initial();s.rule.bom.P2=['P5'];assert.throws(()=>cost(s,'P2'))})
+
+const vm=require('node:vm'),fs=require('node:fs')
+function ui(db=new Map()){
+ const nodes={}
+ const ctx=vm.createContext({console,scrollTo(){},setTimeout(){},clearTimeout(){},localStorage:{getItem:k=>db.get(k)||null,setItem:(k,v)=>db.set(k,v)},document:{addEventListener(){},querySelector:k=>nodes[k]??={style:{},classList:{add(){},remove(){}},close(){this.open=false},showModal(){this.open=true},querySelectorAll(){return []}}}})
+ const run=script=>vm.runInContext(script,ctx)
+ for(const name of ['engine.js','app.js'])run(fs.readFileSync(__dirname+'/'+name,'utf8'))
+ return {ctx,nodes,db,run,view:()=>nodes['#view'].innerHTML}
+}
+test('初次打开没有业务数据、金额和预设待办，教程自动展开',()=>{
+ const {run,view,db}=ui()
+ assert.equal(run('s.cash+s.equity+s.orders.length+s.lines.length+s.lots.length+s.loans.length+s.ar.length+s.custom.length+sum(Object.values(s.stock))'),0)
+ assert.equal(run('s.name'),'')
+ assert.equal(db.size,0)
+ assert.match(view(),/新建企业/)
+ assert.match(view(),/从一份空白账本开始/)
+ assert.doesNotMatch(view(),/S231_03|688|预计最低余额|管理费|演示企业/)
+ run('newCompany()')
+ assert.doesNotMatch(run('dlg.innerHTML'),/value="(666|6|第20组)"/)
+})
+test('教程进度刷新后继续，跳过或完成后可重新打开',()=>{
+ let db=new Map(),first=ui(db)
+ first.run('selectLesson(3)')
+ let resumed=ui(db)
+ assert.match(resumed.view(),/从交货季倒推/)
+ resumed.run('leaveGuide(false)')
+ let skipped=ui(db)
+ assert.doesNotMatch(skipped.view(),/从一份空白账本开始/)
+ skipped.run('openGuide()')
+ assert.match(skipped.view(),/从一份空白账本开始/)
+ skipped.run('leaveGuide(true)')
+ assert.match(ui(db).view(),/打开教程/)
+ assert.equal(db.has('hengce_v1'),false)
+})
+test('旧版演示进度保留，但首次打开不会自动装载',()=>{
+ const demo=initial(true);demo.cash=234
+ const db=new Map([['hengce_v1',JSON.stringify(demo)]])
+ const app=ui(db)
+ assert.equal(app.run('s.cash'),0)
+ assert.match(app.view(),/继续示例/)
+ app.run('switchWorkspace(demoKey)')
+ assert.equal(app.run('s.cash'),234)
+ app.run('switchWorkspace(mainKey)')
+ assert.equal(app.run('s.cash'),0)
+})
+test('切换示例及撤销均不会修改原企业或其撤销记录',()=>{
+ let real=initial();real.name='正式企业';real.cash=123;real.equity=123
+ const saved=JSON.stringify(real),db=new Map([['hengce_v1',saved],['hengce_v1undo',saved]])
+ const {run}=ui(db)
+ assert.equal(run('s.cash'),123)
+ run("switchWorkspace(demoKey);confirmBox=(name,html,fn)=>fn();receive();undo();switchWorkspace(mainKey)")
+ assert.equal(run('s.cash'),123)
+ assert.equal(db.get('hengce_v1'),saved);assert.equal(db.get('hengce_v1undo'),saved)
+ assert.equal(JSON.parse(db.get('hengce_v1_practice')).cash,688)
+})
+test('试算表在主动填入示例前无预置数据',()=>{
+ const {run,view}=ui()
+ run("switchWorkspace(demoKey);go('factory','组合试算')")
+ assert.match(view(),/填入示例/);assert.doesNotMatch(view(),/value="2,3,3,2"|value="55"/)
+ run("go('chart','竞标报价')")
+ assert.match(view(),/填入示例/);assert.doesNotMatch(view(),/80 3 1/)
+ run("go('chart','广告预算')");assert.doesNotMatch(view(),/value="45"/)
+})
+test('页面渲染及示例入库、撤销、季度结转',()=>{
+ const {run,db}=ui()
+ run("switchWorkspace(demoKey);for(let k in pages)go(k);go('order','可交速查');go('factory','组合试算');go('box','跨年备料');go('cash','长期投资');go('chart','竞标报价');go('book','现金流量');go('home');confirmBox=(name,html,fn)=>fn();receive()")
+ const saved=()=>JSON.parse(db.get('hengce_v1_practice'))
+ assert.equal(saved().cash,658);assert.equal(saved().stock.R3,7)
+ run('undo()');assert.equal(saved().cash,688)
+ run("receive();collect();fee('admin');advance()");assert.equal(saved().t,8);assert.equal(saved().cash,783)
+ assert.equal(db.has('hengce_v1'),false)
+})
+
+const {credit,dues,loanContract,discountRate,debtCalendar,financing,financingImpact,leverage}=require('./engine')
+function treasury(cash=100){
+ const s=initial();s.name='训练企业';s.equity=s.cash=cash;s.rule.admin=0
+ return s
+}
+test('长贷只在周年付息，末年还本，借入当季不付息',()=>{
+ const s=treasury(500)
+ s.loans.push(loanContract(s,'长贷',100,3),loanContract(s,'短贷',80))
+ const cal=debtCalendar(s).filter(q=>q.payments.length)
+ assert.deepEqual(cal.map(q=>[q.t,q.principal,q.interest,q.after]),[[5,80,14,406],[9,0,10,396],[13,100,10,286]])
+ s.t=5;s.loans[0].last=5
+ assert.equal(dues(s).length,1)
+ assert.equal(forecast(s)[0].cash,416)
+ assert.deepEqual(debtCalendar(s).filter(q=>q.payments.length).map(q=>q.interest),[4,10,10])
+})
+test('授信按上年权益，负债含当年计税及上期待缴，未达最低额不可贷',()=>{
+ const s=treasury(100);s.retained=10;s.taxDue=5
+ s.loans.push(loanContract(s,'长贷',125,2),loanContract(s,'短贷',200))
+ record(s,'销售',100,{rev:100})
+ let c=credit(s)
+ assert.equal(c.limit,330);assert.equal(c.free,5);assert.equal(c.liabilities,355)
+ assert.equal(c.equity,net(s)-report(s).tax)
+ s.rule.minLoan=6;assert.equal(credit(s).available,0)
+ s.retained=-200;assert.equal(credit(s).limit,0)
+ assert.equal(credit(treasury(0)).ratio,null)
+})
+test('税款和本息在到期应收之前，余额为零也要预警，后借款无法挽救',()=>{
+ const s=treasury(110);s.taxDue=5;s.ar=[{due:1,value:200}]
+ s.loans=[{kind:'短贷',value:100,interest:5,due:1}]
+ const q=debtCalendar(s)[0]
+ assert.deepEqual([q.after,q.gap,q.row.cash],[0,1,200])
+ assert.equal(q.reason,'短贷还本付息')
+ const r=financing(s)
+ assert.ok(r.blocked);assert.equal(r.choices.best,undefined)
+})
+test('两档贴现按剩余季度并向上取整，原到期日不重复收款',()=>{
+ const s=treasury(10);s.ar=[{value:100,due:5}];s.done=['loanClosed']
+ assert.deepEqual([1,2,3,4,5,6].map(due=>discountRate(s,{due})),[null,10,10,12.5,12.5,null])
+ const a=plan(s),r=financing(s,a,{spend:50}),o=r.choices.best
+ assert.equal(o.principal,0);assert.equal(o.face,47);assert.equal(o.fee,6);assert.equal(o.net,41)
+ assert.equal(financingImpact(s,a,o,r.spend).close,54)
+ s.ar[0].due=2
+ assert.equal(financing(s,a,{spend:50}).choices.best.face,46)
+ s.lots=[{due:2,p:'R1',n:3,value:30}]
+ const early=financing(s,a,{spend:50}).choices.best
+ assert.equal(early.face,79);assert.equal(financingImpact(s,a,early,50).min,1)
+ s.lots.push({due:3,p:'R1',n:3,value:30})
+ assert.equal(financing(s,a,{spend:50}).choices.best,undefined)
+})
+test('有额度时择低费用方案，无额度时组合，窗口及最小借款额生效',()=>{
+ const s=treasury(10);s.ar=[{value:60,due:5}];const a=plan(s)
+ const raw=JSON.stringify(s)
+ const r=financing(s,a,{spend:60})
+ assert.equal(r.gap,51);assert.equal(r.choices['短贷'],undefined)
+ assert.equal(r.choices.best.kind,'短贷');assert.equal(r.choices.best.cost,5)
+ assert.equal(r.choices.least.principal,0)
+ assert.equal(financingImpact(s,a,r.choices.best,r.spend).first,5)
+ assert.equal(r.choices.safe.principal,0)
+ assert.ok(financingImpact(s,a,r.choices.safe,r.spend).min>=1)
+ assert.equal(JSON.stringify(s),raw)
+ s.rule.minLoan=20
+ const u=financing(s,a,{spend:12})
+ assert.equal(u.choices['短贷'].principal,20)
+ assert.equal(u.choices['长贷'].cost,2)
+ s.t=2;assert.equal(financing(s,a,{spend:12}).choices['长贷'],undefined)
+ s.done=['loanClosed'];assert.equal(financing(s,a,{spend:12}).choices['短贷'],undefined)
+})
+test('短期缺口已覆盖仍显示次年还款风险，跨终局合同不丢失',()=>{
+ const s=treasury(100),a=plan(s)
+ const r=financing(s,a,{spend:160}),o=r.choices['短贷']
+ assert.equal(r.gap,61);assert.equal(financingImpact(s,a,o,r.spend).first,5)
+ s.end=4
+ const result=financingImpact(s,a,o,r.spend)
+ assert.equal(result.post,64);assert.equal(result.inGame,0);assert.equal(result.first,undefined)
+ s.loans=[o.loan];const row=debtCalendar(s).at(-1)
+ assert.equal(row.t,5);assert.equal(row.principal+row.interest,64);assert.equal(row.after,null)
+})
+test('投资与满贷借款不增加权益，赛外生效无加分，无法还款的方案被排除',()=>{
+ const s=treasury(100);s.end=4
+ const v={spend:150,e:1000,pt:0,fine:0,loss:30,plus:12,ready:4,kind:'短贷'}
+ let rows=leverage(s,plan(s),v)
+ assert.equal(rows[1].reason,'Y1 Q1 跌破下限')
+ assert.equal(rows[2].n,51);assert.equal(rows[3].idle,249)
+ assert.equal(rows[2].score,rows[3].score);assert.equal(rows[2].equity,970)
+ v.ready=9;s.end=8;rows=leverage(s,plan(s),v)
+ assert.equal(rows[3].reason,'Y2 Q1 跌破下限')
+ assert.equal(rows[3].points,0);assert.equal(rows[3].equity,955)
+})
+test('窗口开关、结转、应付年息处理与报表使用相同本金',()=>{
+ const s=treasury(500);s.t=5;s.loans=[{kind:'长贷',due:9,value:100,interest:10}]
+ s.equity=net(s);s.done=['admin']
+ const db=new Map([['hengce_v1',JSON.stringify(s)]])
+ const {run,view}=ui(db)
+ run("confirmBox=(title,body,fn)=>fn();go('debt')")
+ assert.match(view(),/支付年息/)
+ assert.throws(()=>run('loan()'),/本季到期/)
+ run('advance()');assert.equal(run('s.t'),5)
+ run('repay(0)');assert.equal(run('s.cash'),490)
+ assert.equal(run('report(s).finance'),10)
+ assert.throws(()=>run('repay(0)'),/无待付/)
+ run("setWindow('loanClosed')");assert.throws(()=>run('loan()'),/已关闭/)
+ run("go('book','资产负债')");assert.match(view(),/资产负债平衡/);assert.match(view(),/长期贷款/)
+ run('advance()');assert.equal(run('s.t'),6);assert.equal(run('credit(s).available'),1100)
+})
+test('期初贷款截图文本核对不重复入账，放款增加现金但不增加利润',()=>{
+ const s=treasury(500),db=new Map([['hengce_v1',JSON.stringify(s)]])
+ const {run,nodes}=ui(db)
+ run("go('debt');importMode='期初贷款';$('dialog textarea').value='短贷 100 5 5';previewOrders()")
+ assert.match(nodes['#parsed'].innerHTML,/确认登记 1 笔/)
+ run('act.at(-1)()')
+ assert.equal(run('s.cash'),500);assert.equal(run('s.equity'),400)
+ run("importMode='期初贷款';previewOrders()")
+ assert.match(nodes['#parsed'].innerHTML,/疑似重复/)
+ run("modal=(t,body,action,fn)=>fn({term:'长贷 · 3 年',v:100});confirmBox=(t,b,fn)=>fn();loan()")
+ assert.equal(run('s.loans[1].due'),13);assert.equal(run('s.cash'),600);assert.equal(run('report(s).profit'),0)
+ assert.equal(run('net(s)'),400)
+})
+test('债务全页可用，试算与预览不写入正式存档，旧版字段有兼容默认值',()=>{
+ const s=treasury(100);s.ar=[{due:5,value:80}];delete s.rule.discountFar;delete s.rule.maxYears;delete s.rule.minLoan
+ const saved=JSON.stringify(s),db=new Map([['hengce_v1',saved]]),{run,view}=ui(db)
+ for(const tab of ['债务概览','还款日历','融资比较','满贷与得分']){
+  run("go('debt','"+tab+"')")
+  assert.doesNotMatch(view(),/NaN|undefined|Infinity/)
+ }
+ assert.match(run('fundingResult({spend:150})'),/净现金缺口 51/)
+ assert.match(run("scoreResult({e:100,pt:0,fine:0,spend:0,loss:0,plus:0,ready:4,kind:'短贷'})"),/额度用满/)
+ assert.equal(db.get('hengce_v1'),saved);assert.equal(db.size,1)
+})
+
+const {buildsDue,assets,settleBuilds}=require('./engine')
+function constructionState(){
+ const s=treasury(180)
+ s.stock.R1=2
+ s.lots=[{value:50,n:5,p:'R2',due:1}]
+ s.lines=['L1','L2','L3'].map(id=>({...line(id,'P1'),built:1,value:20,nextBuild:1,installments:[20],score:4}))
+ s.orders=[order('P1',2,2)]
+ s.equity=net(s)
+ return s
+}
+test('报告案例从 180 到 130、90、70，延期不扣款，资金与资产闭合',()=>{
+ const s=constructionState(),db=new Map([['hengce_v1',JSON.stringify(s)]])
+ const {run,view}=ui(db)
+ run("confirmBox=(t,b,fn)=>fn();receive();go('factory','在建生产线')")
+ assert.equal(run('s.cash'),130);assert.match(view(),/勾选本季续建/)
+ assert.throws(()=>run('startJob(a.jobs[0])'),/未就绪/)
+ run("commit('本季续建',x=>settleBuilds(x,['L1','L2']))")
+ assert.equal(run('s.cash'),90);assert.equal(run('s.lines[2].ready'),2)
+ assert.equal(run('assets(s).设备净值'),80);assert.equal(run('assets(s).在建工程'),20)
+ assert.equal(run('flow[0].cash'),70);assert.equal(run('flow[1].steps[0].value'),-20)
+ run("startJob(a.jobs[0]);startJob(a.jobs[0])")
+ assert.equal(run('s.cash'),70);assert.equal(run('net(s)'),s.equity)
+ assert.equal(run('report(s).profit'),0)
+ run("fee('admin');advance()")
+ assert.equal(run('s.t'),2);assert.equal(run('buildsDue(s).length'),1)
+})
+test('分期付款影响贷款需求，现金不足时整批不入账，暂停不提前确认产能',()=>{
+ const s=constructionState();s.cash=90
+ assert.equal(financing(s).gap,41)
+ s.cash=40
+ const raw=JSON.stringify(s)
+ assert.throws(()=>settleBuilds(s,['L1','L2']),/现金低于/)
+ assert.equal(JSON.stringify(s),raw)
+ settleBuilds(s,[])
+ assert.equal(s.cash,40);assert.equal(plan(s).miss[0].short,2)
+ assert.equal(assets(s).在建工程,60);assert.equal(buildsDue(s).length,0)
+ assert.throws(()=>settleBuilds(s,[]),/清单已变更/)
+})
+test('分期新建只扣首付，未确认续建不能结转，暂停后重排',()=>{
+ const db=new Map([['hengce_v1',JSON.stringify(treasury(180))]])
+ const {run}=ui(db)
+ run("const buildInput={id:'L1',type:'自动线',p:'P1',cycle:1,change:0,turn:0,score:10,dep:10,residual:10,maint:10,value:60,install:3,schedule:'20，20，20'};const oldModal=modal;modal=(t,b,a,fn)=>fn({...buildInput});lineForm();modal=oldModal;confirmBox=(t,b,fn)=>fn()")
+ assert.equal(run('s.cash'),160);assert.equal(run('s.lines[0].value'),20)
+ assert.equal(run('flow[2].cash'),120);assert.equal(run('s.lines[0].ready'),4)
+ run("fee('admin');advance();fee('admin');advance()")
+ assert.equal(run('s.t'),2);assert.match(run('dlg.innerHTML'),/续建或顺延/)
+ run("commit('暂停',x=>settleBuilds(x,[]));advance()")
+ assert.equal(run('s.lines[0].built'),5);assert.equal(run('s.t'),3)
+ assert.equal(run('s.cash'),160)
+ assert.throws(()=>run("setInstallments({...buildInput,ready:5,schedule:'10,10'},false)"),/全额投资/)
+})
+test('转产中的已建设备仍计维护费与设备价值',()=>{
+ const s=treasury();s.t=4
+ s.lines=[{...line('A','P1'),built:1,ready:5,maint:5,value:70}]
+ assert.equal(assets(s).设备净值,70);assert.equal(forecast(s)[0].cash,95)
+})
+
+
+// 1.3 regressions. Synthetic datasets keep the shareable package free of classroom records.
+test('倒排缺料修复：先用本季 R1，下季用可及时订到的批次',()=>{
+ const s=treasury();s.lines=[line('P','P1')];s.orders=[order('P1',2,3)]
+ s.lots=[{p:'R1',n:1,value:10,due:1}]
+ const source=JSON.stringify(s),a=plan(s)
+ assert.equal(a.miss.length,0)
+ assert.deepEqual(a.used.map(l=>[l.p,l.arrival,l.due]),[['R1',1,1]])
+ assert.deepEqual(a.buy.map(l=>[l.p,l.buy,l.due]),[['R1',1,2]])
+ assert.deepEqual(forecast(s,a,2).map(f=>f.cash),[80,60])
+ assert.equal(JSON.stringify(s),source)
+ s.lots.push({p:'R1',n:1,value:10,due:2})
+ assert.equal(plan(s).buy.length,0)
+})
+test('提前两季的物料不挪用后到批次，确实缺料仍然报警',()=>{
+ const s=treasury();s.lines=[line('A','P2')];s.orders=[order('P2',3,4)]
+ s.stock.R2=1;s.stock.R3=1;s.lots=[{p:'R3',n:1,due:2,value:10}]
+ const a=plan(s)
+ assert.equal(a.jobs.length,3);assert.equal(a.miss.length,0)
+ assert.deepEqual(a.used.filter(l=>l.p==='R3').map(l=>[l.arrival,l.due]).sort(),[[1,1],[2,2]])
+ assert.deepEqual(a.buy.filter(l=>l.p==='R3').map(l=>[l.buy,l.due]),[[1,3]])
+ s.stock.R3=0
+ const b=plan(s)
+ assert.equal(b.miss[0].short,1);assert.match(b.miss[0].reason,/R3/)
+ assert.ok(b.used.every(u=>u.arrival<=u.due))
+ assert.equal(b.used.length+b.buy.length,2*b.jobs.length)
+})
+test('新增订单、备料预测和现金预测对同一批库存只抵扣一次',()=>{
+ const s=treasury(500);s.lines=[line('A','P1')];s.stock.R1=1;s.orders=[order('P1',1,3)]
+ assert.equal(assess(s,{...order('P1',1,3),id:'B'}).why,'')
+ s.orders.push({...order('P1',1,3),id:'B'})
+ const a=plan(s)
+ assert.equal(a.buy.length,1);assert.equal(a.used.length,1)
+ assert.deepEqual(prepare(s,[{t:2,p:'P1',n:1}]).out,[])
+ assert.equal(forecast(s,a,2)[1].cash,470)
+})
+function seasonOpening(){
+ const s=treasury(52)
+ s.t=5;s.end=8;s.equity=150;s.loans=[{kind:'短贷',due:5,value:100,interest:5}]
+ s.ar=[{due:6,value:203}]
+ return s
+}
+test('年初还贷前仅用长贷或贴现，测算采用净额，贴息向上取整',()=>{
+ const s=seasonOpening(),a=plan(s),v=financing(s,a)
+ assert.equal(v.blocked,false);assert.equal(v.opening.gap,54)
+ assert.equal(v.opening.principal,54);assert.equal(v.opening.invoice.face,60)
+ assert.equal(v.opening.invoice.net,54)
+ assert.equal(v.choices['短贷'],undefined)
+ assert.equal(v.choices['长贷'].principal,54)
+ assert.equal(financingImpact(s,a,v.choices['长贷']).min,1)
+ assert.equal(financingImpact(s,a,v.choices['贴现']).min,1)
+ assert.equal(credit(s).available,350)
+ s.t=6;s.loans[0].due=6;s.ar[0].due=7
+ const b=financing(s)
+ assert.ok(!b.choices['长贷']&&!b.choices['短贷']);assert.equal(b.choices.best.face,60)
+ s.done=['earlyDiscountClosed']
+ assert.equal(financing(s).blocked,true);assert.equal(financing(s).opening.remaining,54)
+})
+test('还款前混合补款，金额不足或过窗不可借未来额度',()=>{
+ const s=seasonOpening()
+ s.equity=40;s.ar[0].value=40
+ const v=financing(s)
+ assert.equal(v.opening.gap,54);assert.equal(v.opening.limit,20);assert.equal(v.opening.principal,0)
+ assert.equal(v.opening.invoice,null);assert.equal(v.choices.best.kind,'长贷')
+ assert.ok(v.choices.best.principal<=20&&v.choices.best.net>=54)
+ s.done=['longClosed']
+ const blocked=financing(s)
+ assert.equal(blocked.blocked,true);assert.equal(blocked.opening.remaining,18)
+ assert.equal(blocked.choices.best,undefined)
+})
+test('还款后才释放本金，自动关闭年初长贷，撤销恢复窗口',()=>{
+ const s=seasonOpening(),db=new Map([['hengce_v1',JSON.stringify(s)]])
+ const {run,view}=ui(db)
+ run("go('debt','融资比较')")
+ assert.match(view(),/预填贴现/);assert.match(view(),/预填长贷/)
+ run('loan()');assert.doesNotMatch(run('dlg.innerHTML'),/短贷 · 1 年/)
+ run("modal=(t,b,k,fn)=>fn({term:'长贷 · 1 年',v:54});loan()")
+ assert.equal(run('s.cash'),106);assert.equal(run('credit(s).available'),296)
+ assert.equal(run('report(s).finance'),0)
+ run('repay(0)');assert.equal(run('s.cash'),1);assert.equal(run('credit(s).available'),396)
+ assert.equal(run('credit(s).longOpen'),false);assert.equal(run('credit(s).shortOpen'),true)
+ assert.throws(()=>run('loan()'),/不可办理/)
+ run('undo()');assert.equal(run('credit(s).longOpen'),true)
+ assert.equal(run('credit(s).shortOpen'),false)
+})
+test('贴现后再还贷，原到期日扣除贴现面额，财务费用只计一次',()=>{
+ const {run}=ui(new Map([['hengce_v1',JSON.stringify(seasonOpening())]]))
+ run("confirmBox=(t,b,fn)=>fn();setWindow('earlyDiscountClosed')")
+ assert.throws(()=>run('discount(0)'),/窗口已关闭/)
+ run("setWindow('earlyDiscountClosed');modal=(t,b,k,fn)=>fn({v:60,rate:10});discount(0);repay(0)")
+ assert.equal(run('s.cash'),1);assert.equal(run('s.ar[0].value'),143)
+ assert.equal(run('report(s).finance'),11);assert.equal(run('flow[1].cash'),144)
+ assert.equal(run('credit(s).available'),450)
+})
+test('长贷和税款在短贷之前，禁止未完成年初扣款就放款',()=>{
+ const s=seasonOpening();s.taxDue=1;s.loans.push({kind:'长贷',value:40,interest:4,due:9})
+ assert.equal(dues(s)[0].kind,'长贷')
+ const {run}=ui(new Map([['hengce_v1',JSON.stringify(s)]]))
+ run("confirmBox=(t,b,fn)=>fn()")
+ assert.throws(()=>run('loan()'),/到期税款/)
+ assert.throws(()=>run('repay(0)'),/长贷/)
+ run('payTax();repay(1)')
+ assert.equal(run('credit(s).longOpen'),true);assert.equal(run('credit(s).earlyGap'),59)
+ assert.equal(run('dues(s).length'),1)
+})
