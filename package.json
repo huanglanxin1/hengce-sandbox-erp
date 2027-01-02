@@ -1,1 +1,1 @@
-{"name":"hengce-sandbox-erp","version":"1.4.0","private":true,"scripts":{"start":"node server.js","test":"node --test test.js","bundle":"node bundle.js"},"engines":{"node":">=22"}}
+{"name":"hengce-sandbox-erp","version":"1.5.0","private":true,"scripts":{"start":"node server.js","test":"node --test test.js","bundle":"node bundle.js"},"engines":{"node":">=22"}}

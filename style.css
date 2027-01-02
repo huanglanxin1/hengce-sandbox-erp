@@ -100,5 +100,30 @@ input[data-build]{width:18px;height:18px;accent-color:#087b68;cursor:pointer}
 .ingest .ifoot{position:sticky;bottom:-1px;justify-content:flex-end;padding:12px 0;border-top:1px solid #e1eae7;background:white}
 .ingest #review{margin-top:15px}
 .ingest #batchFiles,.ingest #camera{display:none}
-
-
+.annualTabs{border-bottom:1px solid #dce1e7;gap:4px;overflow:auto;flex-wrap:nowrap}
+.annualTabs button{background:none;white-space:nowrap;border:0;border-radius:0;border-bottom:3px solid transparent;padding:12px 20px;font-size:16px}
+.annualTabs button.on{background:none;color:#d94228;border-bottom-color:#d94228}
+.annualIntro{font-size:13px;line-height:1.7;color:#596b77;margin-bottom:14px}
+.annualPiece{max-width:1060px;margin:0 auto 18px}
+.annualPiece h3{font-size:16px;margin:10px 0}
+.annualGrid{min-width:320px;table-layout:fixed;font-size:15px;color:#333}
+.annualGrid.double{min-width:665px}
+.annualGrid td,.annualGrid th,.annualGrid tbody tr:last-child td{padding:5px 6px;text-align:center;border:1px solid #d9dfe6;height:34px;background:white;font-weight:400}
+.annualGrid th,.annualGrid .sumcell,.annualGrid td.sumcell:first-child{font-weight:700;font-size:15px;color:#233344}
+.annualGrid td input{width:65%;max-width:172px;min-width:85px;text-align:center;padding:5px;border:1px solid #bec9d1;border-radius:4px;font-size:15px;font-variant-numeric:tabular-nums}
+.annualGrid input[aria-invalid=true]{border-color:#c63331;background:#fff0eb}
+.annualGrid tr:hover td{background:#f3f8fd}
+.annualFoot{display:flex;justify-content:flex-end;gap:12px}
+.annualFoot button{background:#447cdc;color:white;border:0;min-width:88px}
+.annualFoot button:hover{background:#2859b6}
+.paperOnly{display:none}
+@media print{
+ body:has(.annualPiece) .heading,.annualTabs,#annualCheck,.noPaper,.annualFoot,.annualIntro{display:none!important}
+ .paperOnly{display:block}
+ .box:has(.annualPiece){break-inside:auto!important;border:0;box-shadow:none}
+ .annualPiece{break-inside:avoid}
+ .annualPiece .scroll{overflow:visible}
+ .annualGrid.double{min-width:0}
+ .annualGrid td input{border:0;color:#111;appearance:textfield}
+ .annualGrid td,.annualGrid th{font-size:12px!important;padding:3px!important}
+}
