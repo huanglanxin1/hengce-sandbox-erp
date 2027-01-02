@@ -463,12 +463,42 @@ test('智能导入 · 抢单池升级到正式订单不重复，已交货不回�
  run("s.pool=[];record(s,'交货 S101_02',0)")
  assert.equal(read(t).changes,0)
 })
-test('智能导入 · 图片队列串行，失败隔离、已移除项不回写',async()=>{
- const {run,ctx}=intake()
- let calls=0,max=0,n=0
+function mockImageImport(ctx){
  ctx.location.protocol='http:'
  ctx.createImageBitmap=async()=>({height:30,width:100,close(){}})
  ctx.document.createElement=()=>({getContext:()=>({drawImage(){},fillRect(){}}),toDataURL:()=>'',toBlob:cb=>cb({size:100})})
+}
+test('智能导入 · 识别校对界面后跳过，不污染同批的原图',async()=>{
+ const {run,ctx,nodes}=intake()
+ mockImageImport(ctx)
+ const sequence=['科目 金额\n当前现金 500\n首页财务 待核 点击建议修正 或手动修改 排除此行',
+  '原文 科目 金额\n待分类 冲突 请选类型或排除 排除此行\n清空本批 重新核对 预览变化',
+  '系统时间 第1年1季度\n财务信息\n当前现金:370W 应收账款:OW\n长贷总额:0W 短贷总额:0W']
+ ctx.fetch=async()=>({ok:true,text:async()=>sequence.shift()})
+ run("importer();const file={name:'测试.png',type:'image/png',size:100};queueImages([file,file])")
+ await run('recognition')
+ assert.match(nodes['#sources'].innerHTML,/已跳过 ERP 校对页/)
+ assert.equal(run('allRows().length'),0)
+ assert.throws(()=>run('previewBatch(batch)'),/沙盘原图/)
+ run('queueImages([file])');await run('recognition')
+ assert.equal(run('allRows().length'),4)
+ assert.equal(run('s.cash'),500)
+ run('previewBatch(batch);saveBatch(batch)')
+ assert.equal(run('s.cash'),370)
+})
+test('智能导入 · 纯科目金额表和裁剪后的财务栏缺少季度时只核对',()=>{
+ const {read}=intake()
+ for(const text of ['科目 金额\n当前现金 370\n短贷总额 0','当前现金:370W 应收账款:OW\n长贷总额:0W']){
+  const r=read(text)
+  assert.equal(r.blocked,false);assert.equal(r.changes,0);assert.equal(r.next.cash,500)
+  assert.equal(r.checks[0].row.cells[1],'370')
+ }
+ assert.equal(read('现金 100\n现金 200').blocked,true)
+})
+test('智能导入 · 图片队列串行，失败隔离、已移除项不回写',async()=>{
+ const {run,ctx}=intake()
+ let calls=0,max=0,n=0
+ mockImageImport(ctx)
  ctx.fetch=async()=>{
   max=Math.max(max,++calls);await new Promise(ok=>setImmediate(ok));calls--;n++
   if(n===2)throw Error('OCR 测试失败')
@@ -498,15 +528,28 @@ test('智能导入 · 纠正错字后方可保存，操作不改变原文',()=>{
  assert.equal(run('allRows()[0].raw'),'Rl 4')
  run('saveBatch(batch)');assert.equal(run('s.stock.R1'),4)
 })
-test('首页财务 · 两列金额、系统时间和疑似零值需确认',()=>{
+test('首页财务 · 两列金额、系统时间和独立零值自动纠正',()=>{
  const {read,run,nodes}=intake()
  const r=read('系统时间：第1年1季度\n空地 财务信息\n当前现金：720W 应收账款：OW\n长贷总额:100W 短贷总额:0W\n维护费℃W 广告费：12W\nR4 8\n操作区')
- assert.equal(r.checks.length,6);assert.ok(r.blocked)
+ assert.equal(r.checks.length,6);assert.equal(r.blocked,false)
+ assert.equal(r.checks.map(x=>x.row.cells[1]).join(','),'720,0,100,0,0,12')
  run('importer();batch.text=text;addText()')
- const confirm=nodes['#review'].innerHTML.match(/data-call="(\d+)" title="已核实这 2 项/)
- assert.ok(confirm);run('act['+confirm[1]+']();previewBatch(batch);saveBatch(batch)')
+ assert.match(nodes['#review'].innerHTML,/自动纠正 2 个零值/)
+ assert.doesNotMatch(nodes['#review'].innerHTML,/改为 0|value="O"/)
+ run('previewBatch(batch);saveBatch(batch)')
  assert.equal(run('s.cash'),720)
  assert.equal(run('s.ar.length+s.loans.length+s.ledger.length+s.stock.R4'),0)
+})
+test('首页财务 · 仅纠正独立金额，不补缺失值、不改混合字符和 ISO 科目',()=>{
+ const {read}=intake()
+ const line='系统时间 第1年1季度\n财务信息\n当前现金:650W 长贷总额:０Ｗ\nISO认证:'
+ for(const token of ['OW','oW','ＯＷ','O 万元','℃W','0W']){
+  const r=read(line+token)
+  assert.equal(r.blocked,false)
+  assert.equal(r.checks.at(-1).row.cells.join('/'),'ISO认证/0')
+  assert.equal(r.next.cash,650)
+ }
+ for(const token of ['1OW','O5W','O','W','OW9','OW?',''])assert.equal(read(line+token).blocked,true,token)
 })
 test('首页财务 · 不覆盖错季、无季度或已有流水的现金',()=>{
  const {read,run}=intake(2)

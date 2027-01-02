@@ -916,22 +916,36 @@ function importPeriod(v,t,order=false){
 }
 // The platform dashboard shows aggregate balances and expenses, never loan maturities.
 const panelFields=['当前现金','应收账款','长贷总额','短贷总额','特别贷款','股东注资','贴息','利息','销售收入','维护费','转产费','租金','管理费','广告费','信息费','损失','直接成本','ISO认证','产品开发','市场开拓']
+const reviewHint='已跳过 ERP 校对页。请切回沙盘平台，重新截取含「财务信息」的原始页面，或点击「选择截图」打开原图。'
+function isReviewCapture(text){
+ const t=text.normalize('NFKC').replace(/\s/g,'')
+ const controls=['排除此行','恢复此行','点击建议修正','请选类型或排除','请检查原文','清空本批','重新核对','预览变化','仅看异常','取回原文','已自动纠正']
+ const matches=controls.filter(k=>t.includes(k)).length
+ return matches>=2||matches===1&&/原文|首页财务待核|待分类冲突|科目金额|多余列/.test(t)
+}
 function dashboardRows(text,mode){
  const lines=text.replaceAll('℃','°C').normalize('NFKC').split(/\r?\n/).map(x=>x.replace(/\s/g,''))
  const body=lines.join('\n')
  const period=body.match(/系统时间[:：]?第(\d{1,2})年第?([1-4])季/)
- if(mode!=='首页财务'&&!(mode==='自动'&&body.includes('财务信息')&&body.includes('当前现金')&&/长贷总额|短贷总额/.test(body)&&!/(订单编号|订单号|交货期|到货季度|抢单|[SJ]\d{3}[_-]?\d{2})/.test(body)))return null
+ const simpleTable=lines.includes('科目金额')&&lines.some(l=>/^当前现金[:\d]/.test(l))
+ const panel=body.includes('当前现金')&&/长贷总额|短贷总额/.test(body)&&(body.includes('财务信息')||/应收账款/.test(body))
+ if(mode!=='首页财务'&&!(mode==='自动'&&(simpleTable||panel)&&!/(订单编号|订单号|交货期|到货季度|抢单|[SJ]\d{3}[_-]?\d{2})/.test(body)))return null
  const time=period?'Y'+period[1]+'Q'+period[2]:''
  const rows=[],labels=new RegExp(panelFields.join('|'),'g')
  for(const line of lines){
   const hits=[...line.matchAll(labels)]
   for(const [i,hit] of hits.entries()){
    const name=hit[0],tail=line.slice(hit.index+name.length,hits[i+1]?.index)
-   const amount=tail.match(/^:?(°C|[0-9Oo,]+)(?:[Ww]|万元?)(?!\d)/)
-   if(!amount&&!tail.includes(':')&&!/[Ww万]/.test(tail))continue
+   const amount=tail.match(/^:?(°C|[0-9Oo,]+)(?:[Ww]|万元?)(?!\d)/)||
+    (simpleTable&&tail.match(/^:?(\d+)$/))
+   if(!amount&&!simpleTable&&!tail.includes(':')&&!/[Ww万]/.test(tail))continue
    let n=amount?.[1]||'?'
+   // Windows OCR can fuse the colon and a single zero into ℃.
+   // Require a complete amount with a unit. Mixed digits remain subject to validation.
+   const fixedZero=amount?.[0]===tail&&/^(?:O|°C)$/i.test(n)
+   if(fixedZero)n='0'
    if(/^\d{1,3}(,\d{3})+$/.test(n))n=n.replaceAll(',','')
-   rows.push({kind:'首页财务',cells:[name,n],raw:name+(amount?.[0]||' 未读清'),time})
+   rows.push({kind:'首页财务',cells:[name,n],raw:name+(amount?.[0]||' 未读清'),time,fixedZero})
   }
  }
  return rows
@@ -952,6 +966,7 @@ function panelLedger(state){
  return ledger
 }
 function parseImport(text,mode='自动'){
+ if(isReviewCapture(text))return []
  const panel=dashboardRows(text,mode)
  if(panel?.length)return panel
  let section='',mapping=null,rows=[]
@@ -1022,7 +1037,6 @@ function assessImport(base,rows){
   if(v.length>fields.length)fail(r,fields.length,'多余列，请检查原文')
   fields.forEach((h,i)=>{
    if(!v[i]||v[i].length>64||/[<>]/.test(v[i]))fail(r,i,h+'无效')
-   else if(k==='首页财务'&&i===1&&/^(?:O|°C)$/i.test(v[i]))r.suggest[i]='0'
    else if(['产品','原料','项目'].includes(h)&&/^[RP][ZIl]$/i.test(v[i])){
     r.suggest[i]=v[i][0].toUpperCase()+(/z/i.test(v[i][1])?'2':'1')
    }
@@ -1212,6 +1226,7 @@ function drawWizard(){
 }
 function addText(){
  const b=batch,rows=parseImport(b.text,b.mode)
+ check(!isReviewCapture(b.text),reviewHint)
  check(rows.length,'请添加有数据的文字行')
  check(rows.length+allRows().length<=200,'每批最多 200 行')
  b.sources.push({name:'表格 '+(b.sources.length+1),rows,mode:b.mode})
@@ -1267,6 +1282,7 @@ async function scanSource(b,f){
    check(res.ok,text.slice(0,150)||'识别服务不可用，请重启本机服务')
   }
   if(!active())return
+  if(isReviewCapture(text)){f.ignored=reviewHint;return}
   f.text=text
   const rows=parseImport(text,f.mode)
   check(rows.length,'未读取到数据，请裁剪表格或手动补录')
@@ -1283,21 +1299,21 @@ function refreshReview(){
  let offset=0
  $('#sources').innerHTML=b.sources.map((f,i)=>{
   const first=offset;offset+=f.rows.length
-  return '<div class="source"><strong>'+esc(f.name)+'</strong> '+esc(f.mode)+' · '+(f.status||f.error?esc(f.status||f.error):'第 '+(first+1)+'–'+offset+' 行')+
+  return '<div class="source"><strong>'+esc(f.name)+'</strong> '+esc(f.mode)+' · '+(f.ignored?note(esc(f.ignored),true):f.status||f.error?esc(f.status||f.error):'第 '+(first+1)+'–'+offset+' 行')+
    (f.image?'<details><summary>对照原图</summary><img alt="截图 '+(i+1)+'" src="'+f.image+'"></details>':'')+
    (f.rows.length||f.text?B('取回原文',()=>{check(!b.text.trim(),'先添加或清空输入框');b.text=f.text||f.rows.map(x=>x.raw).join('\n');$('#batchText').value=b.text;b.sources.splice(i,1);refreshReview()},'slim'):'')+
    B('移除',()=>{b.sources.splice(i,1);refreshReview()},'slim red')+'</div>'
  }).join('')
- if(!rows.length){$('#review').innerHTML=note('原图仅保留在本次草稿中。贷款按期初未付息登记，广告及财务合计仅供比对。'+(location.protocol==='file:'?' 当前为离线文件，图片识别需要启动本机服务。':''));return}
+ if(!rows.length){$('#review').innerHTML=(b.sources.length?B('清空本批',()=>{batch=null;importer()},'slim'):'')+note('原图仅保留在本次草稿中。贷款按期初未付息登记，广告及财务合计仅供比对。'+(location.protocol==='file:'?' 当前为离线文件，图片识别需要启动本机服务。':''));return}
  const count=['新增','更新','核对','重复','待核','冲突','跳过'].map(k=>k+' '+res.checks.filter(r=>r.state===k).length).join('　')
  let html='<div class="between"><b>'+count+'</b>'+B(b.filter?'显示所有行':'仅看异常',()=>{b.filter=!b.filter;refreshReview()})+'</div>'
  for(const f of b.sources){
   const panel=f.rows.filter(row=>row.kind==='首页财务')
   if(!panel.length)continue
-  const zeros=panel.filter(row=>!row.skip&&/^(?:O|°C)$/i.test(row.cells[1]))
+  const zeros=panel.filter(row=>!row.skip&&row.fixedZero&&row.cells[1]==='0')
   const missing=panelFields.filter(k=>!panel.some(row=>row.cells[0]===k))
   html+=note('首页财务 · '+esc(f.name)+' · '+(panel[0].time||'季度未识别，只核对')+' · '+(20-missing.length)+'/20 项。仅解析财务栏，未读到的科目不会补零。'+(missing.length?'未读到 '+missing.join('、'):'')+
-   (zeros.length?'<br>请对照原图核实疑似零值（O 或 ℃） '+zeros.map(x=>esc(x.cells[0])).join('、')+' '+B('已核实这 '+zeros.length+' 项均为 0',()=>{for(const row of zeros)if(/^(?:O|°C)$/i.test(row.cells[1]))row.cells[1]='0';refreshReview()},'slim'):''),!!zeros.length)
+   (zeros.length?'<br>已自动纠正 '+zeros.length+' 个零值，原文保留在各行，可直接修改金额。':''))
  }
  const lines=[]
  res.checks.forEach(({row,state,msg,errors,suggest},i)=>{
@@ -1318,6 +1334,7 @@ function refreshReview(){
 }
 function previewBatch(b){
  check(batch===b&&snapshot===b.owner&&get()===snapshot,'账本有变化，请刷新')
+ check(allRows().length,'请先添加沙盘原图或表格数据')
  check(!b.text.trim(),'输入框尚有未添加文字，请先添加或清空')
  check(!b.sources.some(f=>f.status||f.error),'请等待识别完成，并移除失败的图片')
  const res=assessImport(s,allRows())
